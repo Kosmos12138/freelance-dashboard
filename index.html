@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2f6fed" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="收支仪表盘" />
+  <meta name="description" content="自由职业者收支与精力仪表盘 · Local-First" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <title>自由职业者收支与精力仪表盘</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --text: #1a2332;
+      --muted: #6b7a90;
+      --border: #e5eaf0;
+      --primary: #2f6fed;
+      --primary-soft: #eaf1ff;
+      --income: #0f9d6e;
+      --income-soft: #e8f8f1;
+      --expense: #d64545;
+      --expense-soft: #fdeeee;
+      --focus: #7c5cbf;
+      --focus-soft: #f2edfb;
+      --shadow: 0 1px 2px rgba(26, 35, 50, 0.04), 0 8px 24px rgba(26, 35, 50, 0.06);
+      --radius: 14px;
+      --font: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --nav-h: 64px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-tap-highlight-color: transparent; }
+    button, input, select, textarea { font-size: 16px; } /* 避免 iOS 聚焦放大 */
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+
+    .app {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 20px 16px calc(var(--nav-h) + var(--safe-bottom) + 24px);
+    }
+
+    header.app-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 4px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tabs {
+      display: none;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.92rem;
+      font-weight: 560;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .tab-btn:hover { background: var(--bg); color: var(--text); }
+    .tab-btn.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    /* 手机底部导航 */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 8px 10px calc(8px + var(--safe-bottom));
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -8px 24px rgba(26, 35, 50, 0.06);
+    }
+
+    .bottom-nav .tab-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      font-size: 0.72rem;
+      font-weight: 650;
+    }
+
+    .bottom-nav .tab-btn .ico {
+      font-size: 1.15rem;
+      line-height: 1;
+    }
+
+    .bottom-nav .tab-btn.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    @media (min-width: 768px) {
+      .app { padding: 24px 20px 48px; }
+      header h1 { font-size: 1.5rem; }
+      .tabs {
+        display: flex;
+        gap: 6px;
+        background: var(--surface);
+        padding: 6px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        margin-bottom: 20px;
+        overflow-x: auto;
+      }
+      .bottom-nav { display: none; }
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .grid-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .grid-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .grid-3 {
+      grid-template-columns: 1.2fr 1fr;
+    }
+
+    @media (max-width: 900px) {
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 520px) {
+      .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+    }
+
+    .card h2, .card h3 {
+      font-size: 1rem;
+      font-weight: 650;
+      margin-bottom: 14px;
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card-title-row h2,
+    .card-title-row h3 { margin-bottom: 0; }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .stat-value.income { color: var(--income); }
+    .stat-value.expense { color: var(--expense); }
+    .stat-value.net { color: var(--primary); }
+    .stat-value.focus { color: var(--focus); }
+
+    .date-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .progress-wrap { margin-top: 10px; }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-bottom: 6px;
+    }
+
+    .progress-bar {
+      height: 10px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #4a86f0, #2f6fed);
+      border-radius: 999px;
+      width: 0%;
+      transition: width 0.35s ease;
+    }
+
+    .chart-box {
+      position: relative;
+      height: 240px;
+    }
+
+    .chart-box.sm { height: 180px; }
+
+    form.form {
+      display: grid;
+      gap: 12px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .form-row { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 560;
+    }
+
+    input, select, textarea {
+      font: inherit;
+      color: var(--text);
+      background: #fbfcfe;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: #9bb8f5;
+      box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.12);
+    }
+
+    textarea { resize: vertical; min-height: 72px; }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.05s;
+    }
+
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: #255fd1; }
+    .btn-secondary {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: var(--bg); }
+    .btn-danger {
+      background: var(--expense-soft);
+      color: var(--expense);
+      border-color: #f5c8c8;
+    }
+    .btn-danger:hover { background: #fadada; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border-color: transparent;
+      padding: 6px 10px;
+    }
+    .btn-ghost:hover { background: var(--bg); color: var(--text); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+    .btn-block { width: 100%; }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .summary-strip { grid-template-columns: 1fr; }
+    }
+
+    .summary-item {
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .list-item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fbfcfe;
+    }
+
+    .list-item-main {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .list-item-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 650;
+    }
+
+    .badge.income { background: var(--income-soft); color: var(--income); }
+    .badge.expense { background: var(--expense-soft); color: var(--expense); }
+    .badge.ongoing { background: var(--primary-soft); color: var(--primary); }
+    .badge.done { background: #eef1f5; color: var(--muted); }
+
+    .meta { color: var(--muted); font-size: 0.8rem; }
+    .amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .amount.income { color: var(--income); }
+    .amount.expense { color: var(--expense); }
+    .note-text {
+      color: var(--muted);
+      font-size: 0.84rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 28px 12px;
+      font-size: 0.92rem;
+    }
+
+    .timer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 8px 0 4px;
+    }
+
+    .timer-display {
+      font-size: 3.2rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      color: var(--focus);
+    }
+
+    .timer-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .inline-edit {
+      display: flex;
+      gap: 8px;
+      align-items: end;
+      flex-wrap: wrap;
+    }
+
+    .inline-edit label { flex: 1; min-width: 140px; }
+
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #1a2332;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 50;
+      max-width: min(320px, calc(100vw - 40px));
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(16, 24, 40, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 40;
+    }
+
+    .modal-backdrop.show { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 22px;
+      width: min(420px, 100%);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
+    }
+
+    .modal h3 { margin-bottom: 8px; }
+    .modal p { color: var(--muted); font-size: 0.92rem; margin-bottom: 18px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div>
+        <h1>自由职业者收支与精力仪表盘</h1>
+        <p>Local-First · 数据仅保存在本机浏览器</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-secondary" id="btnExport">导出 JSON</button>
+        <button class="btn btn-danger" id="btnReset">清空数据</button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="桌面导航">
+      <button class="tab-btn active" data-tab="dashboard">今日概览</button>
+      <button class="tab-btn" data-tab="transactions">收支记录</button>
+      <button class="tab-btn" data-tab="projects">项目与精力</button>
+    </nav>
+
+    <!-- Dashboard -->
+    <section class="panel active" id="panel-dashboard">
+      <div class="stack">
+        <div class="grid grid-4">
+          <div class="card">
+            <div class="stat-label">今日</div>
+            <div class="date-chip" id="todayDate">—</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">本月累计收入</div>
+            <div class="stat-value income" id="monthIncome">¥0</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">本月累计支出</div>
+            <div class="stat-value expense" id="monthExpense">¥0</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">本月净收入</div>
+            <div class="stat-value net" id="monthNet">¥0</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row">
+            <h2>本月收入目标</h2>
+            <button class="btn btn-secondary btn-sm" id="btnEditTarget">设置目标</button>
+          </div>
+          <div class="stat-value" id="targetAmount">¥8,000</div>
+          <div class="progress-wrap">
+            <div class="progress-meta">
+              <span id="targetProgressText">已完成 0%</span>
+              <span id="targetRemainText">还差 ¥8,000</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" id="targetProgressFill"></div>
+            </div>
+          </div>
+          <div class="inline-edit" id="targetEditor" style="display:none; margin-top:14px;">
+            <label>
+              目标金额（元）
+              <input type="number" id="targetInput" min="0" step="100" />
+            </label>
+            <button class="btn btn-primary" id="btnSaveTarget">保存</button>
+            <button class="btn btn-secondary" id="btnCancelTarget">取消</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>近 7 日趋势</h2>
+          <div class="chart-box">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transactions -->
+    <section class="panel" id="panel-transactions">
+      <div class="grid grid-3">
+        <div class="card">
+          <h2>添加记录</h2>
+          <form class="form" id="txForm">
+            <div class="form-row">
+              <label>
+                类型
+                <select id="txType" required>
+                  <option value="income">收入</option>
+                  <option value="expense">支出</option>
+                </select>
+              </label>
+              <label>
+                金额
+                <input type="number" id="txAmount" min="0.01" step="0.01" required placeholder="0.00" />
+              </label>
+            </div>
+            <div class="form-row">
+              <label>
+                分类
+                <select id="txCategory" required></select>
+              </label>
+              <label>
+                日期
+                <input type="date" id="txDate" required />
+              </label>
+            </div>
+            <label>
+              备注（可选）
+              <textarea id="txNote" placeholder="例如：客户尾款、午餐等"></textarea>
+            </label>
+            <button type="submit" class="btn btn-primary btn-block">添加记录</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>本月汇总</h2>
+          <div class="summary-strip">
+            <div class="summary-item">
+              <div class="stat-label">总收入</div>
+              <div class="amount income" id="txSumIncome">¥0</div>
+            </div>
+            <div class="summary-item">
+              <div class="stat-label">总支出</div>
+              <div class="amount expense" id="txSumExpense">¥0</div>
+            </div>
+            <div class="summary-item">
+              <div class="stat-label">结余</div>
+              <div class="amount" id="txSumNet">¥0</div>
+            </div>
+          </div>
+          <div class="card-title-row">
+            <h3>全部记录</h3>
+            <span class="meta" id="txCount">0 条</span>
+          </div>
+          <div class="list" id="txList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Projects & Focus -->
+    <section class="panel" id="panel-projects">
+      <div class="stack">
+        <div class="grid grid-2">
+          <div class="card">
+            <h2>添加项目</h2>
+            <form class="form" id="projectForm">
+              <label>
+                项目名称
+                <input type="text" id="projectName" required maxlength="60" placeholder="例如：品牌官网改版" />
+              </label>
+              <div class="form-row">
+                <label>
+                  状态
+                  <select id="projectStatus">
+                    <option value="ongoing">进行中</option>
+                    <option value="done">已结束</option>
+                  </select>
+                </label>
+                <label>
+                  预估总收入
+                  <input type="number" id="projectEstimated" min="0" step="0.01" value="0" />
+                </label>
+              </div>
+              <label>
+                当前已收款
+                <input type="number" id="projectReceived" min="0" step="0.01" value="0" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-block">添加项目</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2>项目列表</h2>
+              <span class="meta" id="projectCount">0 个</span>
+            </div>
+            <div class="list" id="projectList"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="card">
+            <h2>今日专注 · 番茄钟</h2>
+            <form class="form" style="margin-bottom: 12px;">
+              <div class="form-row">
+                <label>
+                  关联项目
+                  <select id="focusProject"></select>
+                </label>
+                <label>
+                  时长（分钟）
+                  <input type="number" id="focusMinutes" min="1" max="180" value="25" />
+                </label>
+              </div>
+            </form>
+            <div class="timer">
+              <div class="timer-display" id="timerDisplay">25:00</div>
+              <div class="timer-controls">
+                <button class="btn btn-primary" id="btnTimerStart">开始</button>
+                <button class="btn btn-secondary" id="btnTimerPause" disabled>暂停</button>
+                <button class="btn btn-secondary" id="btnTimerReset">重置</button>
+              </div>
+              <div class="meta">完成后将自动写入一条专注事件</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="stat-label">今日专注总时长</div>
+            <div class="stat-value focus" id="todayFocusTotal">0 分钟</div>
+            <h3 style="margin: 18px 0 12px;">近一周每日专注</h3>
+            <div class="chart-box sm">
+              <canvas id="focusChart"></canvas>
+            </div>
+            <h3 style="margin: 18px 0 12px;">今日专注记录</h3>
+            <div class="list" id="focusList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="bottom-nav" role="tablist" aria-label="手机导航">
+    <button class="tab-btn active" data-tab="dashboard"><span class="ico">◈</span>概览</button>
+    <button class="tab-btn" data-tab="transactions"><span class="ico">◎</span>收支</button>
+    <button class="tab-btn" data-tab="projects"><span class="ico">◉</span>精力</button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal-backdrop" id="resetModal">
+    <div class="modal">
+      <h3>确认清空所有数据？</h3>
+      <p>此操作将删除全部收支、项目与专注记录，且无法恢复。</p>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="btnResetCancel">取消</button>
+        <button class="btn btn-danger" id="btnResetConfirm">确认清空</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "freelance_dashboard_data";
+    const INCOME_CATEGORIES = ["设计费", "开发费", "咨询费", "其他"];
+    const EXPENSE_CATEGORIES = ["餐饮", "房租", "交通", "娱乐", "学习", "其他"];
+    const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+    const defaultData = () => ({
+      transactions: [],
+      projects: [],
+      focusSessions: [],
+      monthlyTarget: 8000,
+      settings: {},
+    });
+
+    let data = loadData();
+    let trendChart = null;
+    let focusChart = null;
+    let nextId = computeNextId();
+
+    // Pomodoro state
+    let timerRemaining = 25 * 60;
+    let timerTotal = 25 * 60;
+    let timerRunning = false;
+    let timerInterval = null;
+    let timerStartedAt = null;
+
+    /* ---------- Storage ---------- */
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultData();
+        const parsed = JSON.parse(raw);
+        return {
+          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+          projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+          focusSessions: Array.isArray(parsed.focusSessions) ? parsed.focusSessions : [],
+          monthlyTarget: Number(parsed.monthlyTarget) > 0 ? Number(parsed.monthlyTarget) : 8000,
+          settings: parsed.settings && typeof parsed.settings === "object" ? parsed.settings : {},
+        };
+      } catch {
+        return defaultData();
+      }
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function computeNextId() {
+      const ids = [
+        ...data.transactions.map((x) => x.id),
+        ...data.projects.map((x) => x.id),
+        ...data.focusSessions.map((x) => x.id),
+      ];
+      return ids.length ? Math.max(...ids) + 1 : 1;
+    }
+
+    function genId() {
+      return nextId++;
+    }
+
+    /* ---------- Helpers ---------- */
+    function todayISO() {
+      const d = new Date();
+      return toDateISO(d);
+    }
+
+    function toDateISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function monthPrefix(date = new Date()) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function formatMoney(n) {
+      const num = Number(n) || 0;
+      return "¥" + num.toLocaleString("zh-CN", {
+        minimumFractionDigits: num % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2,
+      });
+    }
+
+    function formatDateCN(iso) {
+      if (!iso) return "—";
+      const [y, m, d] = iso.split("-").map(Number);
+      const date = new Date(y, m - 1, d);
+      return `${m}月${d}日 周${WEEKDAYS[date.getDay()]}`;
+    }
+
+    function formatDateTime(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return `${toDateISO(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function lastNDates(n) {
+      const list = [];
+      const now = new Date();
+      for (let i = n - 1; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        list.push(toDateISO(d));
+      }
+      return list;
+    }
+
+    function monthTransactions() {
+      const prefix = monthPrefix();
+      return data.transactions.filter((t) => t.date && t.date.startsWith(prefix));
+    }
+
+    function monthTotals() {
+      const txs = monthTransactions();
+      let income = 0;
+      let expense = 0;
+      txs.forEach((t) => {
+        const amount = Number(t.amount) || 0;
+        if (t.type === "income") income += amount;
+        else expense += amount;
+      });
+      return { income, expense, net: income - expense };
+    }
+
+    /* ---------- Tabs ---------- */
+    function switchTab(tab) {
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      document.getElementById(`panel-${tab}`).classList.add("active");
+      try {
+        history.replaceState(null, "", `#${tab}`);
+      } catch (_) {}
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    const hashTab = (location.hash || "").replace("#", "");
+    if (["dashboard", "transactions", "projects"].includes(hashTab)) {
+      switchTab(hashTab);
+    }
+
+    /* ---------- Categories ---------- */
+    function fillCategories() {
+      const type = document.getElementById("txType").value;
+      const select = document.getElementById("txCategory");
+      const cats = type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      select.innerHTML = cats.map((c) => `<option value="${c}">${c}</option>`).join("");
+    }
+
+    document.getElementById("txType").addEventListener("change", fillCategories);
+
+    /* ---------- Dashboard render ---------- */
+    function renderDashboard() {
+      const now = new Date();
+      document.getElementById("todayDate").textContent =
+        `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 · 星期${WEEKDAYS[now.getDay()]}`;
+
+      const { income, expense, net } = monthTotals();
+      document.getElementById("monthIncome").textContent = formatMoney(income);
+      document.getElementById("monthExpense").textContent = formatMoney(expense);
+      document.getElementById("monthNet").textContent = formatMoney(net);
+
+      const target = data.monthlyTarget || 8000;
+      document.getElementById("targetAmount").textContent = formatMoney(target);
+      const pct = target > 0 ? Math.min(100, (income / target) * 100) : 0;
+      document.getElementById("targetProgressFill").style.width = `${pct}%`;
+      document.getElementById("targetProgressText").textContent = `已完成 ${pct.toFixed(1)}%`;
+      const remain = Math.max(0, target - income);
+      document.getElementById("targetRemainText").textContent =
+        income >= target ? "目标已达成" : `还差 ${formatMoney(remain)}`;
+
+      renderTrendChart();
+    }
+
+    function renderTrendChart() {
+      const days = lastNDates(7);
+      const nets = [];
+      const expenses = [];
+
+      days.forEach((day) => {
+        let income = 0;
+        let expense = 0;
+        data.transactions.forEach((t) => {
+          if (t.date !== day) return;
+          const amount = Number(t.amount) || 0;
+          if (t.type === "income") income += amount;
+          else expense += amount;
+        });
+        nets.push(income - expense);
+        expenses.push(expense);
+      });
+
+      const labels = days.map((d) => {
+        const [, m, day] = d.split("-");
+        return `${Number(m)}/${Number(day)}`;
+      });
+
+      const ctx = document.getElementById("trendChart");
+      if (trendChart) trendChart.destroy();
+      trendChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              type: "bar",
+              label: "支出",
+              data: expenses,
+              backgroundColor: "rgba(214, 69, 69, 0.55)",
+              borderRadius: 6,
+              order: 2,
+            },
+            {
+              type: "line",
+              label: "净收入",
+              data: nets,
+              borderColor: "#2f6fed",
+              backgroundColor: "rgba(47, 111, 237, 0.12)",
+              tension: 0.3,
+              fill: false,
+              pointRadius: 4,
+              pointBackgroundColor: "#2f6fed",
+              order: 1,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom" },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${formatMoney(ctx.raw)}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: (v) => "¥" + v,
+              },
+            },
+          },
+        },
+      });
+    }
+
+    /* ---------- Target editor ---------- */
+    document.getElementById("btnEditTarget").addEventListener("click", () => {
+      document.getElementById("targetEditor").style.display = "flex";
+      document.getElementById("targetInput").value = data.monthlyTarget;
+    });
+
+    document.getElementById("btnCancelTarget").addEventListener("click", () => {
+      document.getElementById("targetEditor").style.display = "none";
+    });
+
+    document.getElementById("btnSaveTarget").addEventListener("click", () => {
+      const val = Number(document.getElementById("targetInput").value);
+      if (!Number.isFinite(val) || val <= 0) {
+        toast("请输入有效的目标金额");
+        return;
+      }
+      data.monthlyTarget = val;
+      saveData();
+      document.getElementById("targetEditor").style.display = "none";
+      renderDashboard();
+      toast("目标已更新");
+    });
+
+    /* ---------- Transactions ---------- */
+    document.getElementById("txForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const type = document.getElementById("txType").value;
+      const amount = Number(document.getElementById("txAmount").value);
+      const category = document.getElementById("txCategory").value;
+      const date = document.getElementById("txDate").value;
+      const note = document.getElementById("txNote").value.trim();
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        toast("请输入有效金额");
+        return;
+      }
+
+      data.transactions.push({
+        id: genId(),
+        type,
+        amount,
+        category,
+        date,
+        note,
+      });
+      saveData();
+      e.target.reset();
+      document.getElementById("txDate").value = todayISO();
+      document.getElementById("txType").value = "income";
+      fillCategories();
+      renderAll();
+      toast("已添加收支记录");
+    });
+
+    function renderTransactions() {
+      const { income, expense, net } = monthTotals();
+      document.getElementById("txSumIncome").textContent = formatMoney(income);
+      document.getElementById("txSumExpense").textContent = formatMoney(expense);
+      document.getElementById("txSumNet").textContent = formatMoney(net);
+      document.getElementById("txSumNet").className = "amount " + (net >= 0 ? "income" : "expense");
+
+      const list = document.getElementById("txList");
+      const sorted = [...data.transactions].sort((a, b) => {
+        if (a.date === b.date) return b.id - a.id;
+        return a.date < b.date ? 1 : -1;
+      });
+
+      document.getElementById("txCount").textContent = `${sorted.length} 条`;
+
+      if (!sorted.length) {
+        list.innerHTML = `<div class="empty">暂无收支记录，先添加一笔吧</div>`;
+        return;
+      }
+
+      list.innerHTML = sorted
+        .map((t) => {
+          const sign = t.type === "income" ? "+" : "-";
+          return `
+            <div class="list-item">
+              <div class="list-item-main">
+                <div class="list-item-top">
+                  <span class="badge ${t.type}">${t.type === "income" ? "收入" : "支出"}</span>
+                  <strong>${t.category}</strong>
+                  <span class="amount ${t.type}">${sign}${formatMoney(t.amount)}</span>
+                </div>
+                <div class="meta">${formatDateCN(t.date)}</div>
+                ${t.note ? `<div class="note-text">${escapeHtml(t.note)}</div>` : ""}
+              </div>
+              <button class="btn btn-ghost btn-sm" data-del-tx="${t.id}">删除</button>
+            </div>
+          `;
+        })
+        .join("");
+
+      list.querySelectorAll("[data-del-tx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.delTx);
+          data.transactions = data.transactions.filter((t) => t.id !== id);
+          saveData();
+          renderAll();
+          toast("已删除记录");
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    /* ---------- Projects ---------- */
+    document.getElementById("projectForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("projectName").value.trim();
+      const status = document.getElementById("projectStatus").value;
+      const estimatedIncome = Number(document.getElementById("projectEstimated").value) || 0;
+      const received = Number(document.getElementById("projectReceived").value) || 0;
+
+      if (!name) {
+        toast("请填写项目名称");
+        return;
+      }
+
+      data.projects.push({
+        id: genId(),
+        name,
+        status,
+        estimatedIncome,
+        received,
+      });
+      saveData();
+      e.target.reset();
+      document.getElementById("projectEstimated").value = "0";
+      document.getElementById("projectReceived").value = "0";
+      renderAll();
+      toast("项目已添加");
+    });
+
+    function renderProjects() {
+      const list = document.getElementById("projectList");
+      document.getElementById("projectCount").textContent = `${data.projects.length} 个`;
+
+      const focusSelect = document.getElementById("focusProject");
+      const ongoing = data.projects.filter((p) => p.status === "ongoing");
+      const options = data.projects.length
+        ? data.projects
+            .map(
+              (p) =>
+                `<option value="${p.id}">${escapeHtml(p.name)}${p.status === "done" ? "（已结束）" : ""}</option>`
+            )
+            .join("")
+        : `<option value="">暂无项目</option>`;
+      const prev = focusSelect.value;
+      focusSelect.innerHTML = options;
+      if (prev && [...focusSelect.options].some((o) => o.value === prev)) {
+        focusSelect.value = prev;
+      } else if (ongoing.length) {
+        focusSelect.value = String(ongoing[0].id);
+      }
+
+      if (!data.projects.length) {
+        list.innerHTML = `<div class="empty">还没有项目，添加一个开始追踪</div>`;
+        return;
+      }
+
+      list.innerHTML = data.projects
+        .map((p) => {
+          const pct =
+            p.estimatedIncome > 0
+              ? Math.min(100, (Number(p.received) / Number(p.estimatedIncome)) * 100)
+              : 0;
+          return `
+            <div class="list-item">
+              <div class="list-item-main">
+                <div class="list-item-top">
+                  <strong>${escapeHtml(p.name)}</strong>
+                  <span class="badge ${p.status === "ongoing" ? "ongoing" : "done"}">
+                    ${p.status === "ongoing" ? "进行中" : "已结束"}
+                  </span>
+                </div>
+                <div class="meta">
+                  已收 ${formatMoney(p.received)} / 预估 ${formatMoney(p.estimatedIncome)}
+                  （${pct.toFixed(0)}%）
+                </div>
+              </div>
+              <div style="display:flex; gap:4px;">
+                <button class="btn btn-ghost btn-sm" data-toggle-project="${p.id}">
+                  ${p.status === "ongoing" ? "结束" : "重启"}
+                </button>
+                <button class="btn btn-ghost btn-sm" data-del-project="${p.id}">删除</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      list.querySelectorAll("[data-del-project]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.delProject);
+          data.projects = data.projects.filter((p) => p.id !== id);
+          saveData();
+          renderAll();
+          toast("项目已删除");
+        });
+      });
+
+      list.querySelectorAll("[data-toggle-project]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.toggleProject);
+          const project = data.projects.find((p) => p.id === id);
+          if (!project) return;
+          project.status = project.status === "ongoing" ? "done" : "ongoing";
+          saveData();
+          renderAll();
+          toast(project.status === "ongoing" ? "项目已重启" : "项目已结束");
+        });
+      });
+    }
+
+    /* ---------- Focus / Pomodoro ---------- */
+    function getFocusMinutesSetting() {
+      const n = Number(document.getElementById("focusMinutes").value);
+      return Number.isFinite(n) && n > 0 ? Math.min(180, Math.floor(n)) : 25;
+    }
+
+    function updateTimerDisplay() {
+      const m = Math.floor(timerRemaining / 60);
+      const s = timerRemaining % 60;
+      document.getElementById("timerDisplay").textContent =
+        `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function setTimerButtons(running) {
+      document.getElementById("btnTimerStart").disabled = running;
+      document.getElementById("btnTimerPause").disabled = !running;
+      document.getElementById("focusMinutes").disabled = running;
+    }
+
+    function completeFocusSession() {
+      timerRunning = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      setTimerButtons(false);
+
+      const projectId = Number(document.getElementById("focusProject").value);
+      const durationMinutes = Math.max(1, Math.round(timerTotal / 60));
+      const startTime = timerStartedAt
+        ? new Date(timerStartedAt).toISOString()
+        : new Date().toISOString();
+
+      if (!projectId || !data.projects.some((p) => p.id === projectId)) {
+        toast("专注完成，但未关联有效项目，未写入记录");
+        resetTimer(false);
+        return;
+      }
+
+      data.focusSessions.push({
+        id: genId(),
+        projectId,
+        durationMinutes,
+        startTime,
+      });
+      saveData();
+      resetTimer(false);
+      renderFocus();
+      toast(`已记录 ${durationMinutes} 分钟专注`);
+    }
+
+    function resetTimer(notify = true) {
+      timerRunning = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerStartedAt = null;
+      const mins = getFocusMinutesSetting();
+      timerTotal = mins * 60;
+      timerRemaining = timerTotal;
+      updateTimerDisplay();
+      setTimerButtons(false);
+      if (notify) toast("计时器已重置");
+    }
+
+    document.getElementById("focusMinutes").addEventListener("change", () => {
+      if (!timerRunning) {
+        const mins = getFocusMinutesSetting();
+        timerTotal = mins * 60;
+        timerRemaining = timerTotal;
+        updateTimerDisplay();
+      }
+    });
+
+    document.getElementById("btnTimerStart").addEventListener("click", () => {
+      if (!data.projects.length) {
+        toast("请先添加一个项目");
+        return;
+      }
+      if (!document.getElementById("focusProject").value) {
+        toast("请选择关联项目");
+        return;
+      }
+      if (timerRunning) return;
+
+      if (timerRemaining <= 0 || timerRemaining === timerTotal) {
+        const mins = getFocusMinutesSetting();
+        timerTotal = mins * 60;
+        timerRemaining = timerTotal;
+        timerStartedAt = Date.now();
+      } else if (!timerStartedAt) {
+        timerStartedAt = Date.now() - (timerTotal - timerRemaining) * 1000;
+      }
+
+      timerRunning = true;
+      setTimerButtons(true);
+      updateTimerDisplay();
+
+      timerInterval = setInterval(() => {
+        timerRemaining -= 1;
+        updateTimerDisplay();
+        if (timerRemaining <= 0) {
+          completeFocusSession();
+        }
+      }, 1000);
+    });
+
+    document.getElementById("btnTimerPause").addEventListener("click", () => {
+      if (!timerRunning) return;
+      timerRunning = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      setTimerButtons(false);
+    });
+
+    document.getElementById("btnTimerReset").addEventListener("click", () => {
+      resetTimer(true);
+    });
+
+    function renderFocus() {
+      const today = todayISO();
+      const todaySessions = data.focusSessions.filter((s) => {
+        const d = new Date(s.startTime);
+        return !Number.isNaN(d.getTime()) && toDateISO(d) === today;
+      });
+      const totalMins = todaySessions.reduce((sum, s) => sum + (Number(s.durationMinutes) || 0), 0);
+      document.getElementById("todayFocusTotal").textContent = `${totalMins} 分钟`;
+
+      const list = document.getElementById("focusList");
+      if (!todaySessions.length) {
+        list.innerHTML = `<div class="empty">今日尚无专注记录</div>`;
+      } else {
+        const sorted = [...todaySessions].sort(
+          (a, b) => new Date(b.startTime) - new Date(a.startTime)
+        );
+        list.innerHTML = sorted
+          .map((s) => {
+            const project = data.projects.find((p) => p.id === s.projectId);
+            const name = project ? project.name : "已删除项目";
+            return `
+              <div class="list-item">
+                <div class="list-item-main">
+                  <div class="list-item-top">
+                    <strong>${escapeHtml(name)}</strong>
+                    <span class="amount focus">${s.durationMinutes} 分钟</span>
+                  </div>
+                  <div class="meta">${formatDateTime(s.startTime)}</div>
+                </div>
+                <button class="btn btn-ghost btn-sm" data-del-focus="${s.id}">删除</button>
+              </div>
+            `;
+          })
+          .join("");
+
+        list.querySelectorAll("[data-del-focus]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = Number(btn.dataset.delFocus);
+            data.focusSessions = data.focusSessions.filter((s) => s.id !== id);
+            saveData();
+            renderFocus();
+            toast("已删除专注记录");
+          });
+        });
+      }
+
+      renderFocusChart();
+    }
+
+    function renderFocusChart() {
+      const days = lastNDates(7);
+      const values = days.map((day) => {
+        return data.focusSessions.reduce((sum, s) => {
+          const d = new Date(s.startTime);
+          if (Number.isNaN(d.getTime()) || toDateISO(d) !== day) return sum;
+          return sum + (Number(s.durationMinutes) || 0);
+        }, 0);
+      });
+      const labels = days.map((d) => {
+        const [, m, day] = d.split("-");
+        return `${Number(m)}/${Number(day)}`;
+      });
+
+      const ctx = document.getElementById("focusChart");
+      if (focusChart) focusChart.destroy();
+      focusChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "专注时长（分钟）",
+              data: values,
+              backgroundColor: "rgba(124, 92, 191, 0.65)",
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              ticks: { precision: 0 },
+            },
+          },
+        },
+      });
+    }
+
+    /* ---------- Export / Reset ---------- */
+    document.getElementById("btnExport").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `freelance-dashboard-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast("已导出 JSON");
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      document.getElementById("resetModal").classList.add("show");
+    });
+
+    document.getElementById("btnResetCancel").addEventListener("click", () => {
+      document.getElementById("resetModal").classList.remove("show");
+    });
+
+    document.getElementById("btnResetConfirm").addEventListener("click", () => {
+      data = defaultData();
+      nextId = 1;
+      saveData();
+      document.getElementById("resetModal").classList.remove("show");
+      resetTimer(false);
+      renderAll();
+      toast("数据已清空");
+    });
+
+    document.getElementById("resetModal").addEventListener("click", (e) => {
+      if (e.target.id === "resetModal") {
+        document.getElementById("resetModal").classList.remove("show");
+      }
+    });
+
+    /* ---------- Init ---------- */
+    function renderAll() {
+      renderDashboard();
+      renderTransactions();
+      renderProjects();
+      renderFocus();
+    }
+
+    function init() {
+      document.getElementById("txDate").value = todayISO();
+      fillCategories();
+      updateTimerDisplay();
+      setTimerButtons(false);
+      renderAll();
+    }
+
+    init();
+  </script>
+</body>
+</html>
